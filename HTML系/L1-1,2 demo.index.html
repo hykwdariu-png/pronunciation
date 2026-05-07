@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>発音練習 — Eliza Scidmore</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --green-dark:#085041; --green-mid:#0F6E56; --green:#1D9E75;
+  --green-light:#9FE1CB; --green-pale:#E1F5EE;
+  --amber-dark:#633806; --amber-mid:#854F0B;
+  --amber-light:#FAC775; --amber-pale:#FAEEDA;
+  --red-dark:#501313; --red-mid:#A32D2D;
+  --red-light:#F7C1C1; --red-pale:#FCEBEB;
+  --blue-dark:#0C447C; --blue-light:#B5D4F4; --blue-pale:#E6F1FB; --blue:#378ADD;
+  --gray-100:#F1EFE8; --gray-200:#D3D1C7;
+  --text:#1a1917; --text-muted:#5F5E5A; --text-hint:#888780;
+  --surface:#ffffff; --bg:#F7F5F0;
+  --border:rgba(0,0,0,0.1); --border-mid:rgba(0,0,0,0.18);
+  --radius:12px; --radius-sm:8px;
+}
+body {
+  font-family:'DM Sans',sans-serif; background:var(--bg); color:var(--text);
+  min-height:100vh; padding:2rem 1rem 4rem;
+  display:flex; align-items:flex-start; justify-content:center;
+}
+.container { width:100%; max-width:640px; }
+.app-header { margin-bottom:2rem; animation:fadeUp .5s ease both; }
+.app-title { font-family:'DM Serif Display',serif; font-size:26px; color:var(--text); margin-bottom:2px; }
+.app-subtitle { font-size:13px; color:var(--text-muted); margin-bottom:1.25rem; }
+.progress-row { display:flex; align-items:center; gap:12px; }
+.progress-track { flex:1; height:5px; background:var(--gray-200); border-radius:99px; overflow:hidden; }
+.progress-fill { height:100%; background:var(--green); border-radius:99px; transition:width .4s cubic-bezier(.4,0,.2,1); }
+.progress-text { font-size:13px; font-weight:500; color:var(--text-muted); white-space:nowrap; min-width:44px; text-align:right; }
+
+.sentence-card {
+  background:var(--surface); border:.5px solid var(--border);
+  border-radius:var(--radius); padding:1.75rem 1.5rem; margin-bottom:1rem;
+  animation:fadeUp .4s ease both; position:relative; overflow:hidden;
+}
+.sentence-card::before {
+  content:''; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--green);
+}
+.sentence-num { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--green-mid); font-weight:500; margin-bottom:.75rem; }
+.sentence-text { font-family:'DM Serif Display',serif; font-size:20px; line-height:1.65; color:var(--text); margin-bottom:1.25rem; }
+
+.tts-btn {
+  display:inline-flex; align-items:center; gap:7px; padding:8px 18px;
+  border-radius:99px; border:1.5px solid var(--blue-light);
+  background:var(--blue-pale); color:var(--blue-dark);
+  font-family:'DM Sans',sans-serif; font-size:13px; font-weight:500;
+  cursor:pointer; transition:background .15s,transform .1s; user-select:none;
+}
+.tts-btn:hover { background:var(--blue-light); }
+.tts-btn:active { transform:scale(.97); }
+.tts-btn.speaking { background:var(--blue-light); border-color:var(--blue); animation:pulse 1.4s ease-in-out infinite; }
+
+.warn-box {
+  background:var(--amber-pale); border:.5px solid var(--amber-light);
+  border-radius:var(--radius-sm); padding:.75rem 1rem;
+  font-size:13px; color:var(--amber-dark); margin-bottom:1rem; display:none;
+}
+
+.result-card {
+  border-radius:var(--radius); padding:1.25rem 1.5rem; margin-bottom:1rem;
+  border:.5px solid; animation:fadeUp .3s ease both;
+}
+.result-card.success { background:var(--green-pale); border-color:var(--green-light); }
+.result-card.partial { background:var(--amber-pale); border-color:var(--amber-light); }
+.result-card.fail    { background:var(--red-pale);   border-color:var(--red-light); }
+
+.result-top { display:flex; align-items:baseline; gap:12px; margin-bottom:10px; }
+.result-pct { font-size:38px; font-weight:500; }
+.result-card.success .result-pct { color:var(--green-dark); }
+.result-card.partial .result-pct { color:var(--amber-dark); }
+.result-card.fail    .result-pct { color:var(--red-dark); }
+.result-verdict { font-size:14px; font-weight:500; }
+.result-card.success .result-verdict { color:var(--green-mid); }
+.result-card.partial .result-verdict { color:var(--amber-mid); }
+.result-card.fail    .result-verdict { color:var(--red-mid); }
+
+.chips { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:10px; }
+.chip { display:inline-block; padding:3px 8px; border-radius:6px; font-size:13px; font-weight:500; }
+.chip-ok   { background:var(--green-light); color:var(--green-dark); }
+.chip-miss { background:var(--red-light);   color:var(--red-dark); }
+.heard-label { font-size:12px; color:var(--text-hint); margin-bottom:2px; }
+.heard-text  { font-size:14px; color:var(--text-muted); font-style:italic; }
+
+.btn-row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:1rem; }
+button {
+  display:inline-flex; align-items:center; gap:6px; padding:10px 20px;
+  border-radius:var(--radius-sm); border:.5px solid var(--border-mid);
+  background:transparent; cursor:pointer;
+  font-family:'DM Sans',sans-serif; font-size:14px; font-weight:500; color:var(--text);
+  transition:background .15s,transform .1s;
+}
+button:hover { background:var(--gray-100); }
+button:active { transform:scale(.98); }
+button:disabled { opacity:.38; cursor:not-allowed; transform:none; }
+button.primary { background:var(--green); border-color:var(--green); color:#fff; }
+button.primary:hover { background:var(--green-mid); border-color:var(--green-mid); }
+button.recording { background:#D85A30; border-color:#D85A30; color:#fff; animation:pulse 1.2s ease-in-out infinite; }
+
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.72} }
+
+.nav-row { display:none; justify-content:space-between; align-items:center; gap:8px; }
+
+.summary-card {
+  background:var(--surface); border:.5px solid var(--border);
+  border-radius:var(--radius); padding:2.5rem 1.5rem; text-align:center;
+  animation:fadeUp .4s ease both; display:none;
+}
+.summary-score { font-family:'DM Serif Display',serif; font-size:72px; color:var(--green); line-height:1; margin-bottom:.25rem; }
+.summary-label { font-size:15px; color:var(--text-muted); margin-bottom:.25rem; }
+.summary-comment { font-size:14px; color:var(--text-hint); margin-bottom:1.75rem; }
+
+.notice {
+  margin-top:1.5rem; background:var(--surface); border:.5px solid var(--border);
+  border-radius:var(--radius-sm); padding:.75rem 1rem;
+  font-size:12px; color:var(--text-hint); text-align:center; line-height:1.7;
+}
+
+/* 録音中インジケーター */
+.rec-indicator {
+  display:none; align-items:center; gap:8px;
+  padding:.6rem 1rem; margin-bottom:1rem;
+  background:#FFF3F0; border:.5px solid #F5C4B3;
+  border-radius:var(--radius-sm); font-size:13px; color:#7A2C10;
+}
+.rec-dot {
+  width:10px; height:10px; border-radius:50%; background:#D85A30;
+  animation:blink .8s ease-in-out infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
+
+@keyframes fadeUp { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header class="app-header">
+    <div class="app-title">発音練習</div>
+    <div class="app-subtitle">Eliza Scidmore — 英文を声に出して読みましょう</div>
+    <div class="progress-row">
+      <div class="progress-track"><div class="progress-fill" id="prog-fill" style="width:6.67%"></div></div>
+      <div class="progress-text" id="prog-text">1 / 15</div>
+    </div>
+  </header>
+
+  <div id="main-view">
+    <div class="sentence-card">
+      <div class="sentence-num" id="sent-num">文 1 of 15</div>
+      <div class="sentence-text" id="sent-text"></div>
+      <button class="tts-btn" id="tts-btn" onclick="speakCurrent()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+        </svg>
+        ネイティブ音声
+      </button>
+    </div>
+
+    <!-- 録音中インジケーター -->
+    <div class="rec-indicator" id="rec-indicator">
+      <div class="rec-dot"></div>
+      録音中です。英文を読み終えたら停止ボタンを押してください。
+    </div>
+
+    <div class="warn-box" id="warn-box">
+      ⚠ 音声が認識されませんでした。もう一度お試しください。
+    </div>
+
+    <div id="result-area"></div>
+
+    <div class="btn-row">
+      <button class="primary" id="rec-btn" onclick="toggleRecord()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="2" width="6" height="13" rx="3"/>
+          <path d="M5 10a7 7 0 0 0 14 0"/>
+          <line x1="12" y1="19" x2="12" y2="22"/>
+          <line x1="8" y1="22" x2="16" y2="22"/>
+        </svg>
+        録音開始
+      </button>
+      <button id="retry-btn" style="display:none" onclick="retry()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="1 4 1 10 7 10"/>
+          <path d="M3.51 15a9 9 0 1 0 .49-3.51"/>
+        </svg>
+        もう一度
+      </button>
+    </div>
+
+    <div class="nav-row" id="nav-row">
+      <button id="prev-btn" onclick="goTo(currentIdx-1)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        前へ
+      </button>
+      <button class="primary" id="next-btn" onclick="advance()">
+        次へ
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="summary-card" id="summary-view">
+    <div class="summary-score" id="sum-score">—</div>
+    <div class="summary-label">平均スコア</div>
+    <div class="summary-comment" id="sum-comment"></div>
+    <button class="primary" onclick="restart()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.51"/>
+      </svg>
+      最初からやり直す
+    </button>
+  </div>
+
+  <div class="notice">
+    Google Chrome 推奨 ／ 初回使用時にマイクの許可が必要です<br>
+    ネイティブ音声はブラウザ内蔵の音声合成（Web Speech API）を使用しています
+  </div>
+
+</div>
+<script>
+const SENTENCES = [
+  "Eliza Scidmore graduated from college in Ohio in 1875.",
+  "At only 19 years old, she began her career as a journalist.",
+  "At that time, most reporters were men.",
+  "So, she used the name E. R. Scidmore to hide her gender.",
+  "She wrote for various newspapers and saved enough money for her dream: travel.",
+  "Her first big trip was to Alaska by steamship.",
+  "After she returned, she wrote a guidebook.",
+  "Later, she visited Japan and fell in love with cherry blossoms.",
+  "She especially loved to see the reflection of the flowers in the water.",
+  "Scidmore wanted to plant these trees in Washington, D.C.",
+  "She talked to the people in charge of national parks.",
+  "However, they rejected her idea.",
+  "They did not want trees from another country.",
+  "But she did not give up.",
+  "She believed that Japan's cherry trees were the most beautiful in the world."
+];
+
+let currentIdx = 0;
+let scores     = new Array(SENTENCES.length).fill(null);
+let SR_instance = null;   // SpeechRecognition インスタンス
+let recState   = 'idle';  // 'idle' | 'starting' | 'recording' | 'processing'
+let isSpeaking = false;
+let ttsVoice   = null;
+
+/* ─── TTS ─────────────────────────────────── */
+function loadVoices() {
+  const all = window.speechSynthesis.getVoices();
+  if (!all.length) return;
+  const priority = ['Google US English','Samantha','Karen','Moira','Daniel',
+    'Microsoft Zira Desktop - English (United States)'];
+  for (const name of priority) {
+    const v = all.find(v => v.name === name);
+    if (v) { ttsVoice = v; return; }
+  }
+  ttsVoice = all.find(v => v.lang === 'en-US') || all.find(v => v.lang.startsWith('en')) || null;
+}
+if ('onvoiceschanged' in window.speechSynthesis) window.speechSynthesis.onvoiceschanged = loadVoices;
+setTimeout(loadVoices, 300);
+
+function speakCurrent() {
+  if (isSpeaking) { window.speechSynthesis.cancel(); return; }
+  loadVoices();
+  const utt = new SpeechSynthesisUtterance(SENTENCES[currentIdx]);
+  utt.lang  = 'en-US';
+  utt.rate  = 0.88;
+  utt.pitch = 1.0;
+  if (ttsVoice) utt.voice = ttsVoice;
+  utt.onstart = () => { isSpeaking = true;  setTtsBtn(true); };
+  utt.onend   = () => { isSpeaking = false; setTtsBtn(false); };
+  utt.onerror = () => { isSpeaking = false; setTtsBtn(false); };
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(utt);
+}
+
+function setTtsBtn(speaking) {
+  const btn = document.getElementById('tts-btn');
+  const iconSound = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`;
+  const iconPause = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`;
+  btn.className = speaking ? 'tts-btn speaking' : 'tts-btn';
+  btn.innerHTML = speaking ? iconPause + ' 再生中…（停止）' : iconSound + ' ネイティブ音声';
+}
+
+/* ─── 画面描画 ──────────────────────────────── */
+function renderSentence() {
+  window.speechSynthesis.cancel();
+  isSpeaking = false;
+  setTtsBtn(false);
+  forceStopRecognition();
+
+  document.getElementById('sent-num').textContent   = '文 ' + (currentIdx + 1) + ' of ' + SENTENCES.length;
+  document.getElementById('sent-text').textContent  = SENTENCES[currentIdx];
+  document.getElementById('result-area').innerHTML  = '';
+  document.getElementById('warn-box').style.display = 'none';
+  document.getElementById('nav-row').style.display  = 'none';
+  document.getElementById('retry-btn').style.display = 'none';
+  setRecUI('idle');
+  updateProgress();
+}
+
+function updateProgress() {
+  const n = SENTENCES.length;
+  document.getElementById('prog-fill').style.width = ((currentIdx + 1) / n * 100) + '%';
+  document.getElementById('prog-text').textContent  = (currentIdx + 1) + ' / ' + n;
+  document.getElementById('prev-btn').disabled = currentIdx === 0;
+}
+
+/* ─── 録音 UI 状態管理 ─────────────────────── */
+const MIC_ICON  = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>`;
+const STOP_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>`;
+
+function setRecUI(state) {
+  recState = state;
+  const rb  = document.getElementById('rec-btn');
+  const ind = document.getElementById('rec-indicator');
+
+  if (state === 'idle') {
+    rb.className = 'primary'; rb.innerHTML = MIC_ICON + ' 録音開始'; rb.disabled = false;
+    ind.style.display = 'none';
+  } else if (state === 'starting') {
+    rb.className = 'recording'; rb.innerHTML = STOP_ICON + ' 準備中…'; rb.disabled = false;
+    ind.style.display = 'none';
+  } else if (state === 'recording') {
+    rb.className = 'recording'; rb.innerHTML = STOP_ICON + ' 停止して採点'; rb.disabled = false;
+    ind.style.display = 'flex';
+  } else if (state === 'processing') {
+    rb.className = 'primary'; rb.innerHTML = '採点中…'; rb.disabled = true;
+    ind.style.display = 'none';
+  }
+}
+
+/* ─── Speech Recognition ──────────────────── */
+function normalize(s) {
+  return s.toLowerCase().replace(/[^a-z0-9\s']/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function tokenize(s) { return normalize(s).split(' ').filter(Boolean); }
+function calcScore(target, heard) {
+  const tW = tokenize(target), hSet = new Set(tokenize(heard));
+  return { pct: Math.round(tW.filter(w => hSet.has(w)).length / tW.length * 100), tW, hSet };
+}
+
+function forceStopRecognition() {
+  if (SR_instance) {
+    try { SR_instance.abort(); } catch(e) {}
+    SR_instance = null;
+  }
+  recState = 'idle';
+}
+
+function toggleRecord() {
+  // 録音中なら停止
+  if (recState === 'recording' || recState === 'starting') {
+    setRecUI('processing');
+    if (SR_instance) {
+      try { SR_instance.stop(); } catch(e) {}
+    }
+    return;
+  }
+  // アイドル時のみ開始
+  if (recState !== 'idle') return;
+
+  window.speechSynthesis.cancel();
+  isSpeaking = false;
+  setTtsBtn(false);
+  document.getElementById('warn-box').style.display = 'none';
+  document.getElementById('result-area').innerHTML  = '';
+  document.getElementById('nav-row').style.display  = 'none';
+  document.getElementById('retry-btn').style.display = 'none';
+
+  const SRClass = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SRClass) { alert('Google Chrome をご使用ください。'); return; }
+
+  SR_instance = new SRClass();
+  SR_instance.lang             = 'en-US';
+  SR_instance.continuous       = false;   // 1発話で自動停止
+  SR_instance.interimResults   = false;
+  SR_instance.maxAlternatives  = 1;
+
+  let resultCaptured = false;
+
+  SR_instance.onstart = () => {
+    setRecUI('recording');
+  };
+
+  SR_instance.onspeechstart = () => {
+    // 発話開始を検知
+  };
+
+  SR_instance.onresult = (e) => {
+    resultCaptured = true;
+    const heard = e.results[0][0].transcript;
+    setRecUI('processing');
+    // onend の後に showResult を呼ぶため少し遅延
+    setTimeout(() => showResult(heard), 100);
+  };
+
+  SR_instance.onerror = (e) => {
+    SR_instance = null;
+    setRecUI('idle');
+    if (e.error === 'no-speech') {
+      document.getElementById('warn-box').style.display = 'block';
+    } else if (e.error === 'not-allowed') {
+      alert('マイクの使用が許可されていません。\nChromeのアドレスバー左のアイコンからマイクを「許可」してください。');
+    }
+    document.getElementById('retry-btn').style.display = 'inline-flex';
+  };
+
+  SR_instance.onend = () => {
+    SR_instance = null;
+    // resultCaptured でなければ no-speech 扱い
+    if (!resultCaptured && recState !== 'processing') {
+      setRecUI('idle');
+      document.getElementById('warn-box').style.display = 'block';
+      document.getElementById('retry-btn').style.display = 'inline-flex';
+    }
+  };
+
+  setRecUI('starting');
+  try {
+    SR_instance.start();
+  } catch(e) {
+    setRecUI('idle');
+    alert('録音を開始できませんでした。ページを再読み込みしてお試しください。');
+  }
+}
+
+function showResult(heard) {
+  const { pct, tW, hSet } = calcScore(SENTENCES[currentIdx], heard);
+  scores[currentIdx] = pct;
+
+  const cls     = pct >= 80 ? 'success' : pct >= 50 ? 'partial' : 'fail';
+  const verdict = pct >= 80 ? '素晴らしい！' : pct >= 50 ? 'もう少し！' : '再挑戦しよう';
+  const chips   = tW.map(w => `<span class="chip ${hSet.has(w)?'chip-ok':'chip-miss'}">${w}</span>`).join('');
+
+  document.getElementById('result-area').innerHTML = `
+    <div class="result-card ${cls}">
+      <div class="result-top">
+        <div class="result-pct">${pct}%</div>
+        <div class="result-verdict">${verdict}</div>
+      </div>
+      <div class="chips">${chips}</div>
+      <div class="heard-label">認識した音声：</div>
+      <div class="heard-text">${heard || '（認識できませんでした）'}</div>
+    </div>`;
+
+  setRecUI('idle');
+  document.getElementById('retry-btn').style.display = 'inline-flex';
+  document.getElementById('nav-row').style.display   = 'flex';
+  const isLast = currentIdx === SENTENCES.length - 1;
+  document.getElementById('next-btn').innerHTML =
+    (isLast ? '結果を見る' : '次へ') +
+    `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
+}
+
+function retry() {
+  document.getElementById('result-area').innerHTML   = '';
+  document.getElementById('nav-row').style.display   = 'none';
+  document.getElementById('retry-btn').style.display = 'none';
+  document.getElementById('warn-box').style.display  = 'none';
+  setRecUI('idle');
+}
+
+function goTo(idx) {
+  if (idx < 0 || idx >= SENTENCES.length) return;
+  currentIdx = idx; renderSentence();
+}
+
+function advance() {
+  if (currentIdx < SENTENCES.length - 1) { currentIdx++; renderSentence(); }
+  else showSummary();
+}
+
+function showSummary() {
+  window.speechSynthesis.cancel();
+  forceStopRecognition();
+  document.getElementById('main-view').style.display    = 'none';
+  document.getElementById('summary-view').style.display = 'block';
+  const done = scores.filter(s => s !== null);
+  const avg  = done.length ? Math.round(done.reduce((a,b)=>a+b,0)/done.length) : 0;
+  document.getElementById('sum-score').textContent   = avg + '%';
+  document.getElementById('sum-comment').textContent =
+    avg >= 80 ? '🎉 素晴らしい！すべての文を練習しました。' :
+    avg >= 50 ? '👍 よく頑張りました。もう一度挑戦してみましょう。' :
+                '💪 継続は力なり。何度でも挑戦してみましょう。';
+}
+
+function restart() {
+  currentIdx = 0;
+  scores = new Array(SENTENCES.length).fill(null);
+  document.getElementById('main-view').style.display    = 'block';
+  document.getElementById('summary-view').style.display = 'none';
+  renderSentence();
+}
+
+renderSentence();
+</script>
+</body>
+</html>
